@@ -1,0 +1,19 @@
+# Python / Backend
+backend/.venv/
+backend/.env
+backend/build_pyinstaller/
+backend/.pytest_cache/
+**/__pycache__/
+*.py[cod]
+
+# Paquete portable compilado (binarios pesados)
+dist-portable/
+
+# Node / Extensión
+extension/node_modules/
+extension/dist/
+
+# Sistema / IDE
+.DS_Store
+Thumbs.db
+*.log

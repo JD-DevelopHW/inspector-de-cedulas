@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>Enviar foto de cédula</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --primary: #1d4ed8;
+      --primary-hover: #1e40af;
+      --success: #047857;
+      --success-bg: #ecfdf5;
+      --danger: #b91c1c;
+      --danger-bg: #fef2f2;
+      --warn-bg: #fffbeb;
+      --warn-text: #92400e;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.06);
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.2rem;
+    }
+    .subtitle {
+      margin: 0 0 14px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .guide {
+      border: 2px dashed #93c5fd;
+      background: #eff6ff;
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+      font-size: 0.85rem;
+      color: #1e3a8a;
+      line-height: 1.45;
+    }
+    .guide strong { display: block; margin-bottom: 4px; }
+    .preview-wrap {
+      display: none;
+      margin-bottom: 14px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0f172a;
+    }
+    .preview-wrap img {
+      display: block;
+      width: 100%;
+      max-height: 260px;
+      object-fit: contain;
+    }
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      text-decoration: none;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:active { background: var(--primary-hover); }
+    .btn-secondary {
+      background: #f3f4f6;
+      color: var(--text);
+      border: 1px solid var(--border);
+      font-size: 0.92rem;
+      padding: 11px 14px;
+    }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    input[type="file"] { display: none; }
+    .status {
+      display: none;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 0.9rem;
+      line-height: 1.4;
+      margin-top: 8px;
+    }
+    .status.ok { display: block; background: var(--success-bg); color: var(--success); border: 1px solid #a7f3d0; }
+    .status.err { display: block; background: var(--danger-bg); color: var(--danger); border: 1px solid #fecaca; }
+    .status.info { display: block; background: var(--warn-bg); color: var(--warn-text); border: 1px solid #fde68a; }
+    .meta {
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Enviar reverso de la cédula</h1>
+    <p class="subtitle">Esta foto se procesa solo en memoria dentro del computador del mostrador y no se guarda.</p>
+
+    <div class="guide">
+      <strong>Encuadra todo el reverso:</strong>
+      Incluye el <b>código de barras PDF417</b> y el texto de <b>fecha y lugar de expedición</b>. Evita flash directo y reflejos del holograma.
+    </div>
+
+    <div class="preview-wrap" id="previewWrap">
+      <img id="previewImg" alt="Vista previa de la cédula" />
+    </div>
+
+    <label class="btn btn-primary" for="cameraInput">Tomar foto del reverso</label>
+    <input id="cameraInput" type="file" accept="image/*" capture="environment" />
+
+    <label class="btn btn-secondary" for="galleryInput">Elegir desde galería</label>
+    <input id="galleryInput" type="file" accept="image/*" />
+
+    <button class="btn btn-success" id="sendBtn" type="button" style="display:none;">Enviar al computador</button>
+
+    <div class="status" id="statusBox"></div>
+    <p class="meta">Enlace temporal de un solo uso · Red local</p>
+  </main>
+
+  <script>
+    (function () {
+      const token = "__UPLOAD_TOKEN__";
+      const cameraInput = document.getElementById("cameraInput");
+      const galleryInput = document.getElementById("galleryInput");
+      const previewWrap = document.getElementById("previewWrap");
+      const previewImg = document.getElementById("previewImg");
+      const sendBtn = document.getElementById("sendBtn");
+      const statusBox = document.getElementById("statusBox");
+      let selectedBlob = null;
+      let previewUrl = null;
+
+      function setStatus(kind, msg) {
+        statusBox.className = "status " + kind;
+        statusBox.textContent = msg;
+      }
+
+      async function optimizeImage(file) {
+        // Redimensionar únicamente si la cámara genera una foto gigante (> 2200 px)
+        if (!file.type.startsWith("image/")) return file;
+        return new Promise((resolve) => {
+          const img = new Image();
+          const objUrl = URL.createObjectURL(file);
+          img.onload = () => {
+            URL.revokeObjectURL(objUrl);
+            const maxDim = 2200;
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            if (scale >= 1 && file.size <= 3_500_000) {
+              resolve(file);
+              return;
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(
+              (blob) => resolve(blob || file),
+              "image/jpeg",
+              0.92
+            );
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(objUrl);
+            resolve(file);
+          };
+          img.src = objUrl;
+        });
+      }
+
+      async function handleFile(file) {
+        if (!file) return;
+        setStatus("info", "Preparando foto...");
+        selectedBlob = await optimizeImage(file);
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = URL.createObjectURL(selectedBlob);
+        previewImg.src = previewUrl;
+        previewWrap.style.display = "block";
+        sendBtn.style.display = "inline-flex";
+        statusBox.className = "status";
+      }
+
+      cameraInput.addEventListener("change", (e) => handleFile(e.target.files[0]));
+      galleryInput.addEventListener("change", (e) => handleFile(e.target.files[0]));
+
+      // Intentar abrir automáticamente la cámara al abrir el enlace desde el QR
+      // (algunos navegadores móviles exigen un toque manual; si lo bloquean, el botón sigue disponible)
+      window.setTimeout(() => {
+        try {
+          cameraInput.click();
+        } catch (_err) {}
+      }, 250);
+
+      sendBtn.addEventListener("click", async () => {
+        if (!selectedBlob) return;
+        sendBtn.disabled = true;
+        setStatus("info", "Enviando y analizando la cédula...");
+        try {
+          const fd = new FormData();
+          fd.append("image", selectedBlob, "cedula.jpg");
+          const resp = await fetch("/upload/" + encodeURIComponent(token), {
+            method: "POST",
+            body: fd,
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            setStatus("err", data.detail || "No se pudo leer la foto. Intenta de nuevo con mejor luz.");
+            sendBtn.disabled = false;
+            return;
+          }
+          setStatus("ok", "Listo: los datos ya aparecieron en el computador. Puedes cerrar esta ventana.");
+          sendBtn.style.display = "none";
+          cameraInput.disabled = true;
+          galleryInput.disabled = true;
+        } catch (err) {
+          setStatus("err", "Sin conexión con el computador. Verifica que estés en el mismo Wi-Fi.");
+          sendBtn.disabled = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

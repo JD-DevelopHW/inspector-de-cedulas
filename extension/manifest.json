@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Analizador de Cédulas — Lector Rápido",
+  "version": "0.2.0",
+  "description": "Escanea cédulas colombianas (PDF417 + fecha de expedición por QR desde celular) y copia cada dato en un clic.",
+  "permissions": [
+    "sidePanel",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*"
+  ],
+  "background": {
+    "service_worker": "serviceWorker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Abrir Analizador de Cédulas"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
+}
