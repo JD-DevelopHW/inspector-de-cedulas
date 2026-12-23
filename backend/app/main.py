@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import segno
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
 
@@ -28,6 +28,7 @@ from app.parsers.mrz_co_digital import MrzColombiaDigitalParserStub
 from app.parsers.pdf417_co_legacy import Pdf417ColombiaLegacyParser
 from app.store.session_store import SessionStore
 from app.store.upload_intent_store import UploadIntentStore
+from app.vision.cedula_azul_ocr import DigitalIdNotReadableError, extract_cedula_azul
 from app.vision.expedicion_ocr import extract_expedicion
 from app.vision.image_prep import InvalidImageError, load_image_bgr
 from app.vision.pdf417_decoder import Pdf417NotFoundError, decode_pdf417
@@ -124,15 +125,16 @@ def verify_api_key(
         raise HTTPException(status_code=401, detail="API Key inválida o ausente.")
 
 
-async def _process_image_bytes(raw_bytes: bytes) -> tuple[SessionRecord, int]:
-    """Decodifica PDF417 + OCR de fecha de expedición en un hilo para no bloquear el loop."""
+async def _process_image_bytes(raw_bytes: bytes, doc_type: str = "auto") -> tuple[SessionRecord, int]:
+    """Decodifica cédula amarilla (PDF417 + OCR) o cédula azul/digital (OCR frente / MRZ respaldo)."""
     started = time.perf_counter()
+    normalized_type = doc_type.strip().lower()
+    if normalized_type not in ("auto", "amarilla", "azul"):
+        normalized_type = "auto"
 
-    def _run_pipeline() -> tuple[str, Any]:
-        image_bgr = load_image_bgr(raw_bytes)
+    def _run_amarilla(image_bgr: Any) -> tuple[str, Any]:
         decoded = decode_pdf417(image_bgr)
         source, identity = parser_registry.parse(decoded.raw_bytes)
-
         if settings.enable_expedicion_ocr:
             ocr_res = extract_expedicion(
                 image_bgr=image_bgr,
@@ -145,6 +147,19 @@ async def _process_image_bytes(raw_bytes: bytes) -> tuple[SessionRecord, int]:
             identity.expedicion_confidence = ocr_res.confidence
             identity.expedicion_warning = ocr_res.warning
         return source, identity
+
+    def _run_pipeline() -> tuple[str, Any]:
+        image_bgr = load_image_bgr(raw_bytes)
+        if normalized_type == "azul":
+            return "mrz_co_digital", extract_cedula_azul(image_bgr)
+        if normalized_type == "amarilla":
+            return _run_amarilla(image_bgr)
+
+        # Modo auto: intenta PDF417 (amarilla) y si no existe hace fallback a cédula azul
+        try:
+            return _run_amarilla(image_bgr)
+        except Pdf417NotFoundError:
+            return "mrz_co_digital", extract_cedula_azul(image_bgr)
 
     source, identity = await asyncio.to_thread(_run_pipeline)
     session = await session_store.create(source=source, identity=identity)  # type: ignore[arg-type]
@@ -269,7 +284,11 @@ async def mobile_upload_page(token: str):
 
 
 @app.post("/upload/{token}")
-async def mobile_upload_submit(token: str, image: UploadFile = File(...)):
+async def mobile_upload_submit(
+    token: str,
+    image: UploadFile = File(...),
+    doc_type: str = Form(default="auto"),
+):
     ok, reason = await upload_intent_store.begin_processing(token)
     if not ok:
         if reason in ("EXPIRED", "ALREADY_USED", "CANCELLED"):
@@ -280,11 +299,11 @@ async def mobile_upload_submit(token: str, image: UploadFile = File(...)):
 
     raw_bytes = await _read_upload_limited(image)
     try:
-        session, processing_ms = await _process_image_bytes(raw_bytes)
+        session, processing_ms = await _process_image_bytes(raw_bytes, doc_type=doc_type)
     except InvalidImageError as exc:
         await upload_intent_store.allow_retry(token, "IMAGE_INVALID", str(exc))
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Pdf417NotFoundError as exc:
+    except (Pdf417NotFoundError, DigitalIdNotReadableError) as exc:
         await upload_intent_store.allow_retry(token, "PDF417_NOT_FOUND", str(exc))
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except UnsupportedDocumentError as exc:
@@ -305,13 +324,16 @@ async def mobile_upload_submit(token: str, image: UploadFile = File(...)):
 
 
 @app.post("/api/scan", response_model=ScanResponse, dependencies=[Depends(verify_api_key)])
-async def scan_direct(image: UploadFile = File(...)) -> ScanResponse:
+async def scan_direct(
+    image: UploadFile = File(...),
+    doc_type: str = Form(default="auto"),
+) -> ScanResponse:
     raw_bytes = await _read_upload_limited(image)
     try:
-        session, processing_ms = await _process_image_bytes(raw_bytes)
+        session, processing_ms = await _process_image_bytes(raw_bytes, doc_type=doc_type)
     except InvalidImageError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except Pdf417NotFoundError as exc:
+    except (Pdf417NotFoundError, DigitalIdNotReadableError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except UnsupportedDocumentError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

@@ -22,6 +22,7 @@ export function QrPanel({ settings, backendOk, onScanComplete, onOpenSettings }:
   const [countdown, setCountdown] = useState("03:00");
   const [uploadingDirect, setUploadingDirect] = useState(false);
   const [directError, setDirectError] = useState("");
+  const [docType, setDocType] = useState<"auto" | "amarilla" | "azul">("auto");
   const sseAbortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -103,7 +104,7 @@ export function QrPanel({ settings, backendOk, onScanComplete, onOpenSettings }:
     setDirectError("");
     setUploadingDirect(true);
     try {
-      const res = await scanDirectImage(settings, file);
+      const res = await scanDirectImage(settings, file, docType);
       cleanupIntent(intent?.token);
       onScanComplete(res.session, res.processingMs);
     } catch (err) {
@@ -192,6 +193,25 @@ export function QrPanel({ settings, backendOk, onScanComplete, onOpenSettings }:
 
       <div className="card">
         <h2>O subir imagen desde este PC</h2>
+        <div className="doc-toggle" role="group" aria-label="Tipo de cédula">
+          {(
+            [
+              ["auto", "Auto"],
+              ["amarilla", "Amarilla (reverso)"],
+              ["azul", "Azul (frente)"],
+            ] as const
+          ).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              className={`btn btn-sm ${docType === val ? "btn-primary" : "btn-secondary"}`}
+              style={{ width: "100%" }}
+              onClick={() => setDocType(val)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div
           className="dropzone"
           onClick={() => fileInputRef.current?.click()}

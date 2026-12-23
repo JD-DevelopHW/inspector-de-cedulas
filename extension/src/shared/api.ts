@@ -60,9 +60,11 @@ export async function cancelUploadIntent(settings: ExtensionSettings, token: str
 export async function scanDirectImage(
   settings: ExtensionSettings,
   file: Blob,
+  docType: "auto" | "amarilla" | "azul" = "auto",
 ): Promise<{ session: SessionRecord; processingMs: number }> {
   const fd = new FormData();
   fd.append("image", file, "cedula.jpg");
+  fd.append("doc_type", docType);
   const resp = await fetch(`${baseUrl(settings)}/api/scan`, {
     method: "POST",
     headers: authHeaders(settings),

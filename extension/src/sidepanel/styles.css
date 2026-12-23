@@ -159,6 +159,13 @@ body {
   padding: 7px 10px;
 }
 
+.doc-toggle {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
 .qr-box {
   display: flex;
   flex-direction: column;

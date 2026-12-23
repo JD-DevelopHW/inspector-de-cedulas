@@ -56,13 +56,42 @@
       border: 2px dashed #93c5fd;
       background: #eff6ff;
       border-radius: 12px;
-      padding: 14px;
+      padding: 12px 14px;
       margin-bottom: 14px;
       font-size: 0.85rem;
       color: #1e3a8a;
       line-height: 1.45;
     }
     .guide strong { display: block; margin-bottom: 4px; }
+    .doc-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .doc-btn {
+      border: 1.5px solid var(--border);
+      background: #f9fafb;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 9px 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+    }
+    .doc-btn small {
+      display: block;
+      font-weight: 400;
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .doc-btn.active {
+      border-color: var(--primary);
+      background: #eff6ff;
+      color: #1e3a8a;
+    }
     .preview-wrap {
       display: none;
       margin-bottom: 14px;
@@ -125,10 +154,21 @@
 </head>
 <body>
   <main class="card">
-    <h1>Enviar reverso de la cédula</h1>
+    <h1 id="pageTitle">Enviar cédula</h1>
     <p class="subtitle">Esta foto se procesa solo en memoria dentro del computador del mostrador y no se guarda.</p>
 
-    <div class="guide">
+    <div class="doc-switch" role="group" aria-label="Tipo de cédula">
+      <button type="button" class="doc-btn active" id="btnAmarilla">
+        Cédula Amarilla
+        <small>Foto del reverso</small>
+      </button>
+      <button type="button" class="doc-btn" id="btnAzul">
+        Cédula Azul / Digital
+        <small>Foto del frente</small>
+      </button>
+    </div>
+
+    <div class="guide" id="guideBox">
       <strong>Encuadra todo el reverso:</strong>
       Incluye el <b>código de barras PDF417</b> y el texto de <b>fecha y lugar de expedición</b>. Evita flash directo y reflejos del holograma.
     </div>
@@ -137,7 +177,7 @@
       <img id="previewImg" alt="Vista previa de la cédula" />
     </div>
 
-    <label class="btn btn-primary" for="cameraInput">Tomar foto del reverso</label>
+    <label class="btn btn-primary" id="cameraLabel" for="cameraInput">Tomar foto del reverso</label>
     <input id="cameraInput" type="file" accept="image/*" capture="environment" />
 
     <label class="btn btn-secondary" for="galleryInput">Elegir desde galería</label>
@@ -152,14 +192,39 @@
   <script>
     (function () {
       const token = "__UPLOAD_TOKEN__";
+      const btnAmarilla = document.getElementById("btnAmarilla");
+      const btnAzul = document.getElementById("btnAzul");
+      const guideBox = document.getElementById("guideBox");
+      const cameraLabel = document.getElementById("cameraLabel");
       const cameraInput = document.getElementById("cameraInput");
       const galleryInput = document.getElementById("galleryInput");
       const previewWrap = document.getElementById("previewWrap");
       const previewImg = document.getElementById("previewImg");
       const sendBtn = document.getElementById("sendBtn");
       const statusBox = document.getElementById("statusBox");
+      let docType = "amarilla";
       let selectedBlob = null;
       let previewUrl = null;
+
+      function setDocType(nextType) {
+        docType = nextType;
+        btnAmarilla.classList.toggle("active", nextType === "amarilla");
+        btnAzul.classList.toggle("active", nextType === "azul");
+        if (nextType === "azul") {
+          guideBox.innerHTML =
+            "<strong>Encuadra todo el frente (anverso):</strong> " +
+            "Asegúrate de que se vean nítidos el <b>NUIP</b>, <b>nombres</b>, <b>apellidos</b> y la <b>fecha y lugar de expedición</b>. Evita reflejos del plástico.";
+          cameraLabel.textContent = "Tomar foto del frente";
+        } else {
+          guideBox.innerHTML =
+            "<strong>Encuadra todo el reverso:</strong> " +
+            "Incluye el <b>código de barras PDF417</b> y el texto de <b>fecha y lugar de expedición</b>. Evita flash directo y reflejos del holograma.";
+          cameraLabel.textContent = "Tomar foto del reverso";
+        }
+      }
+
+      btnAmarilla.addEventListener("click", () => setDocType("amarilla"));
+      btnAzul.addEventListener("click", () => setDocType("azul"));
 
       function setStatus(kind, msg) {
         statusBox.className = "status " + kind;
@@ -229,6 +294,7 @@
         try {
           const fd = new FormData();
           fd.append("image", selectedBlob, "cedula.jpg");
+          fd.append("doc_type", docType);
           const resp = await fetch("/upload/" + encodeURIComponent(token), {
             method: "POST",
             body: fd,

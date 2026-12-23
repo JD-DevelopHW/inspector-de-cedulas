@@ -62,12 +62,11 @@ def _get_ocr_engine():
     global _ocr_engine
     if _ocr_engine is None:
         try:
+            import importlib.util
             from rapidocr import EngineType, RapidOCR
 
-            try:
+            if importlib.util.find_spec("openvino") is not None:
                 os.environ.setdefault("OPENVINO_TELEMETRY_OPT_IN", "0")
-                import openvino  # noqa: F401
-
                 _ocr_engine = RapidOCR(
                     params={
                         "Det.engine_type": EngineType.OPENVINO,
@@ -75,7 +74,7 @@ def _get_ocr_engine():
                         "Rec.engine_type": EngineType.OPENVINO,
                     }
                 )
-            except ImportError:
+            else:
                 _ocr_engine = RapidOCR()
         except ImportError:
             from rapidocr_onnxruntime import RapidOCR
