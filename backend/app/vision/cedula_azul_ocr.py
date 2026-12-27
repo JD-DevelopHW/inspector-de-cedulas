@@ -7,7 +7,7 @@ from datetime import date
 import cv2
 import numpy as np
 
-from app.data.divipola import KNOWN_CITY_TOKENS
+from app.data.divipola import KNOWN_CITY_TOKENS, find_department_for_city
 from app.models import ExtractedIdentity
 from app.parsers.mrz_co_digital import find_td1_mrz_lines, parse_td1_mrz_lines
 from app.vision.expedicion_ocr import _run_ocr_texts
@@ -317,6 +317,7 @@ def parse_cedula_azul_lines(raw_lines: list[str]) -> ExtractedIdentity:
 
     fecha_nacimiento = fecha_nacimiento_dt.isoformat() if fecha_nacimiento_dt else ""
     fecha_expedicion = fecha_expedicion_dt.isoformat() if fecha_expedicion_dt else ""
+    departamento_nacimiento = find_department_for_city(lugar_nacimiento)
 
     exp_conf = "none"
     exp_warn = ""
@@ -345,6 +346,7 @@ def parse_cedula_azul_lines(raw_lines: list[str]) -> ExtractedIdentity:
         apellidosCompletos=apellidos_completos,
         nombreCompleto=nombre_completo,
         fechaNacimiento=fecha_nacimiento,
+        departamentoNacimiento=departamento_nacimiento,
         municipioNacimiento=lugar_nacimiento,
         fechaExpedicion=fecha_expedicion,
         lugarExpedicion=lugar_expedicion,

@@ -175,3 +175,49 @@ def resolve_divipola(dept_code: str, muni_code: str) -> tuple[str, str]:
     dept_name = DEPARTAMENTOS.get(d, "")
     muni_name = MUNICIPIOS.get(f"{d}{m}", "")
     return dept_name, muni_name
+
+
+def find_department_for_city(city_text: str) -> str:
+    """Busca el departamento probable a partir del nombre de un municipio (útil para cédula azul)."""
+    if not city_text:
+        return ""
+    norm = (
+        city_text.upper()
+        .replace("Á", "A")
+        .replace("É", "E")
+        .replace("Í", "I")
+        .replace("Ó", "O")
+        .replace("Ú", "U")
+    )
+    # 1) Si viene explícito entre paréntesis, ej. "MEDELLIN (ANTIOQUIA)"
+    import re
+
+    m = re.search(r"\(([^)]+)\)", norm)
+    if m:
+        inside = m.group(1).strip()
+        for dept in DEPARTAMENTOS.values():
+            dept_norm = (
+                dept.replace("Á", "A")
+                .replace("É", "E")
+                .replace("Í", "I")
+                .replace("Ó", "O")
+                .replace("Ú", "U")
+            )
+            if inside in dept_norm or dept_norm in inside:
+                return dept
+
+    # 2) Buscar municipio en el diccionario DIVIPOLA
+    clean_city = re.sub(r"\([^)]*\)", "", norm)
+    clean_city = re.sub(r"\b(d\.?\s*c\.?|dc)\b", "", clean_city).strip()
+    for code, muni_name in MUNICIPIOS.items():
+        muni_norm = (
+            muni_name.replace("Á", "A")
+            .replace("É", "E")
+            .replace("Í", "I")
+            .replace("Ó", "O")
+            .replace("Ú", "U")
+        )
+        muni_norm = re.sub(r"\b(d\.?\s*c\.?|dc)\b", "", muni_norm).strip()
+        if clean_city == muni_norm or (len(clean_city) >= 4 and clean_city in muni_norm):
+            return DEPARTAMENTOS.get(code[:2], "")
+    return ""

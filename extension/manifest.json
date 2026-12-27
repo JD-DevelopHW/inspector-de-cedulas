@@ -1,15 +1,24 @@
 {
   "manifest_version": 3,
-  "name": "Analizador de Cédulas — Lector Rápido",
-  "version": "0.2.0",
-  "description": "Escanea cédulas colombianas (PDF417 + fecha de expedición por QR desde celular) y copia cada dato en un clic.",
+  "name": "Analizador de Cédulas — Lector y Celya",
+  "version": "0.3.0",
+  "description": "Escanea cédulas colombianas (amarilla y azul) por QR, permite copiar datos y autorrellena Celya manejando la recarga.",
   "permissions": [
     "sidePanel",
-    "storage"
+    "storage",
+    "activeTab",
+    "scripting",
+    "tabs"
   ],
   "host_permissions": [
     "http://127.0.0.1:8000/*",
-    "http://localhost:8000/*"
+    "http://localhost:8000/*",
+    "https://*.celya.net/*",
+    "https://celya.net/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
   ],
   "background": {
     "service_worker": "serviceWorker.js",

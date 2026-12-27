@@ -5,6 +5,11 @@ import {
   getSession,
   patchSession,
 } from "../shared/api";
+import type {
+  CelyaRemainingStepResult,
+  CelyaStepResult,
+  CelyaValuesPayload,
+} from "../content/celyaAutofill";
 import { formatCountdown } from "../shared/formatters";
 import {
   DEFAULT_SETTINGS,
@@ -34,6 +39,8 @@ export function App() {
   const [session, setSession] = useState<SessionRecord | null>(null);
   const [ttlDisplay, setTtlDisplay] = useState("");
   const [notice, setNotice] = useState("");
+  const [celyaBusy, setCelyaBusy] = useState(false);
+  const [celyaError, setCelyaError] = useState("");
 
   const patchTimerRef = useRef<number | null>(null);
   const pendingPatchRef = useRef<{ identity: Record<string, string>; manual: Record<string, string> }>({
@@ -69,6 +76,24 @@ export function App() {
       setSettingsDraft(cfg);
       await syncWithBackend(cfg);
     })();
+
+    const onStorageChanged = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: string,
+    ) => {
+      if (area === "local" && changes["cedulaAutofill.lastCelyaReport"]?.newValue) {
+        const rep = changes["cedulaAutofill.lastCelyaReport"].newValue as {
+          filledCount: number;
+          alreadyFilledCount: number;
+        };
+        setCelyaBusy(false);
+        setNotice(
+          `Celya (tras recarga): ${rep.filledCount} campos llenados, ${rep.alreadyFilledCount} ya venían llenos.`,
+        );
+      }
+    };
+    chrome.storage.onChanged.addListener(onStorageChanged);
+    return () => chrome.storage.onChanged.removeListener(onStorageChanged);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -160,9 +185,174 @@ export function App() {
       await deleteSession(settings, session.id);
     }
     setSession(null);
+    setCelyaError("");
     setNotice("Datos borrados de memoria. Listo para el siguiente cliente.");
     await saveActiveSessionId(null);
     setTab("qr");
+  };
+
+  const handleCelyaAutofill = async () => {
+    if (!session) return;
+    setCelyaError("");
+    setCelyaBusy(true);
+    try {
+      const [tabInfo] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tabInfo?.id || !tabInfo.url) {
+        setCelyaError("No se encontró una pestaña web activa.");
+        setCelyaBusy(false);
+        return;
+      }
+
+      const parsedUrl = new URL(tabInfo.url);
+      if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+        setCelyaError("Abre primero la página de Celya en la pestaña activa.");
+        setCelyaBusy(false);
+        return;
+      }
+
+      const originPattern = `${parsedUrl.protocol}//${parsedUrl.hostname}/*`;
+      const hasPerm = await chrome.permissions.contains({ origins: [originPattern] });
+      if (!hasPerm) {
+        const granted = await chrome.permissions.request({ origins: [originPattern] });
+        if (!granted) {
+          setCelyaError(`Permiso denegado para ${parsedUrl.hostname}.`);
+          setCelyaBusy(false);
+          return;
+        }
+      }
+
+      const values: CelyaValuesPayload = {
+        tipoDocumento: session.identity.tipoDocumento || "CC",
+        numeroDocumento: session.identity.numeroDocumento,
+        primerNombre: session.identity.primerNombre,
+        segundoNombre: session.identity.segundoNombre,
+        primerApellido: session.identity.primerApellido,
+        segundoApellido: session.identity.segundoApellido,
+        municipioNacimiento: session.identity.municipioNacimiento,
+        departamentoNacimiento: session.identity.departamentoNacimiento,
+        fechaNacimiento: session.identity.fechaNacimiento,
+        lugarExpedicion: session.identity.lugarExpedicion,
+        fechaExpedicion: session.identity.fechaExpedicion,
+        sexo: session.identity.sexo,
+        telefono: session.manual.telefono,
+        correo: session.manual.correo,
+      };
+
+      await chrome.scripting.executeScript({
+        target: { tabId: tabInfo.id, allFrames: true },
+        files: ["celyaAutofill.js"],
+      });
+
+      const runRemaining = async () => {
+        const remRes = await chrome.scripting.executeScript({
+          target: { tabId: tabInfo.id!, allFrames: true },
+          func: (v: CelyaValuesPayload) =>
+            window.__celyaFillRemaining ? window.__celyaFillRemaining(v) : null,
+          args: [values],
+        });
+        let filledCount = 0;
+        let alreadyFilledCount = 0;
+        for (const r of remRes) {
+          const res = r.result as CelyaRemainingStepResult | null;
+          if (!res) continue;
+          filledCount += res.filledCount;
+          alreadyFilledCount += res.alreadyFilledCount;
+        }
+        setNotice(`Celya: ${filledCount} campos llenados, ${alreadyFilledCount} ya venían llenos.`);
+        setCelyaBusy(false);
+      };
+
+      const runCedulaStep = async () => {
+        await chrome.storage.local.set({
+          "cedulaAutofill.pendingCelya": {
+            tabId: tabInfo.id,
+            stage: "fill_remaining",
+            values,
+            expiresAt: Date.now() + 15000,
+          },
+        });
+
+        const cedulaRes = await chrome.scripting.executeScript({
+          target: { tabId: tabInfo.id!, allFrames: true },
+          func: (doc: string) => (window.__celyaFillCedula ? window.__celyaFillCedula(doc) : null),
+          args: [values.numeroDocumento],
+        });
+
+        const hits = cedulaRes
+          .map((r) => r.result as CelyaStepResult | null)
+          .filter((r): r is CelyaStepResult => r !== null && r.found);
+
+        if (hits.length === 0) {
+          await chrome.storage.local.remove("cedulaAutofill.pendingCelya");
+          setCelyaError("No se encontró el campo de cédula (#cedula) en esta pestaña.");
+          setCelyaBusy(false);
+          return;
+        }
+
+        if (hits.some((h) => h.action === "already_set")) {
+          await chrome.storage.local.remove("cedulaAutofill.pendingCelya");
+          await runRemaining();
+          return;
+        }
+
+        // Respaldo por si Celya consulta por AJAX sin recargar la página
+        const targetTabId = tabInfo.id!;
+        window.setTimeout(async () => {
+          const pendingCheck = await chrome.storage.local.get("cedulaAutofill.pendingCelya");
+          const p = pendingCheck["cedulaAutofill.pendingCelya"] as { stage?: string } | undefined;
+          if (!p || p.stage !== "fill_remaining") return;
+          await chrome.storage.local.remove("cedulaAutofill.pendingCelya");
+          try {
+            await chrome.scripting.executeScript({
+              target: { tabId: targetTabId, allFrames: true },
+              files: ["celyaAutofill.js"],
+            });
+            await runRemaining();
+          } catch {
+            setCelyaBusy(false);
+          }
+        }, 2500);
+      };
+
+      // Paso 1: seleccionar tipo de documento primero (puede recargar la página)
+      await chrome.storage.local.set({
+        "cedulaAutofill.pendingCelya": {
+          tabId: tabInfo.id,
+          stage: "fill_cedula",
+          values,
+          expiresAt: Date.now() + 15000,
+        },
+      });
+
+      const tipoRes = await chrome.scripting.executeScript({
+        target: { tabId: tabInfo.id, allFrames: true },
+        func: (td: string) =>
+          window.__celyaFillTipoDocumento ? window.__celyaFillTipoDocumento(td) : null,
+        args: [values.tipoDocumento],
+      });
+
+      const tipoHits = tipoRes
+        .map((r) => r.result as CelyaStepResult | null)
+        .filter((r): r is CelyaStepResult => r !== null && r.found);
+
+      if (tipoHits.some((h) => h.action === "triggered_lookup")) {
+        // Si cambiar tipo de documento no recargó en 900ms, seguimos directo a cédula
+        window.setTimeout(async () => {
+          const pendingCheck = await chrome.storage.local.get("cedulaAutofill.pendingCelya");
+          const p = pendingCheck["cedulaAutofill.pendingCelya"] as { stage?: string } | undefined;
+          if (!p || p.stage !== "fill_cedula") return;
+          await runCedulaStep();
+        }, 900);
+        return;
+      }
+
+      // Tipo de documento ya estaba seleccionado o no existe -> ir directo a cédula
+      await runCedulaStep();
+    } catch (err) {
+      await chrome.storage.local.remove("cedulaAutofill.pendingCelya").catch(() => undefined);
+      setCelyaError((err as Error).message || "No se pudo rellenar Celya.");
+      setCelyaBusy(false);
+    }
   };
 
   const handleRenewTtl = async () => {
@@ -262,13 +452,31 @@ export function App() {
                 </p>
               </div>
             ) : (
-              <DataForm
-                session={session}
-                dateFormat={settings.dateFormat}
-                onDateFormatChange={handleDateFormatChange}
-                onIdentityChange={handleIdentityChange}
-                onManualChange={handleManualChange}
-              />
+              <>
+                <div className="card">
+                  <h2>Autorrellenar Celya</h2>
+                  <button
+                    className="btn btn-primary"
+                    disabled={celyaBusy}
+                    onClick={handleCelyaAutofill}
+                  >
+                    {celyaBusy ? "Consultando y llenando Celya..." : "Rellenar Celya en esta pestaña"}
+                  </button>
+                  {celyaError && (
+                    <div className="alert alert-err" style={{ marginTop: 8 }}>
+                      {celyaError}
+                    </div>
+                  )}
+                </div>
+
+                <DataForm
+                  session={session}
+                  dateFormat={settings.dateFormat}
+                  onDateFormatChange={handleDateFormatChange}
+                  onIdentityChange={handleIdentityChange}
+                  onManualChange={handleManualChange}
+                />
+              </>
             )}
           </>
         )}

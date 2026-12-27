@@ -25,6 +25,7 @@ export default defineConfig({
       input: {
         sidepanel: resolve(__dirname, "sidepanel.html"),
         serviceWorker: resolve(__dirname, "src/background/serviceWorker.ts"),
+        celyaAutofill: resolve(__dirname, "src/content/celyaAutofill.ts"),
       },
       output: {
         entryFileNames: "[name].js",

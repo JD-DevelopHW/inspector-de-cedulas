@@ -90,3 +90,11 @@ def test_registry_rejects_non_colombian_code():
     registry = ParserRegistry([Pdf417ColombiaLegacyParser()])
     with pytest.raises(UnsupportedDocumentError):
         registry.parse(b"SOME_OTHER_PDF417_PAYLOAD")
+
+
+def test_parse_divipola_when_rh_is_missing():
+    parser = Pdf417ColombiaLegacyParser()
+    raw = build_pubdsk_frame(dpto="05", muni="001", rh="")
+    res = parser.parse(raw)
+    assert res.departamento_nacimiento == "ANTIOQUIA"
+    assert res.municipio_nacimiento == "MEDELLÍN"

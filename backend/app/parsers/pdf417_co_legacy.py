@@ -12,7 +12,8 @@ HEADER_MARKER = b"PubDSK_"
 DEMOGRAPHIC_RE = re.compile(
     r"([MF])(\d{4})(\d{2})(\d{2})(\d{2})(\d{3})[\x00 ]?([ABO]{1,2}[+-])"
 )
-# Alternativa por si el orden dpto/muni viene separado o con bytes nulos
+# Alternativa por si el orden dpto/muni viene separado o con bytes nulos en RH
+DATE_AND_DIVIPOLA_RE = re.compile(r"([MF])(\d{4})(\d{2})(\d{2})(\d{2})(\d{3})")
 DATE_ONLY_RE = re.compile(r"([MF])(\d{4})(\d{2})(\d{2})")
 NAME_CLEAN_RE = re.compile(r"[^A-ZÑÁÉÍÓÚÜ ]+")
 
@@ -130,16 +131,25 @@ class Pdf417ColombiaLegacyParser:
                 m_rh = re.search(r"([ABO]{1,2}[+-])", rh_raw)
                 tipo_sangre = m_rh.group(1) if m_rh else ""
             else:
-                # Último respaldo por fecha dentro de la ventana final
-                m_date = DATE_ONLY_RE.search(tail_window)
-                if m_date:
-                    sexo = m_date.group(1)
+                # Respaldo por fecha + DIVIPOLA dentro de la ventana final (cuando RH tiene formato atípico)
+                m_div = DATE_AND_DIVIPOLA_RE.search(tail_window)
+                if m_div:
+                    sexo = m_div.group(1)
                     fecha_nacimiento = _valid_date_iso(
-                        m_date.group(2), m_date.group(3), m_date.group(4)
+                        m_div.group(2), m_div.group(3), m_div.group(4)
                     )
-                    warnings.append("Bloque demográfico leído con respaldo; revisa sexo y fecha de nacimiento.")
+                    cod_dpto = m_div.group(5)
+                    cod_muni = m_div.group(6)
                 else:
-                    warnings.append("No se pudo leer la fecha de nacimiento desde el PDF417.")
+                    m_date = DATE_ONLY_RE.search(tail_window)
+                    if m_date:
+                        sexo = m_date.group(1)
+                        fecha_nacimiento = _valid_date_iso(
+                            m_date.group(2), m_date.group(3), m_date.group(4)
+                        )
+                        warnings.append("Bloque demográfico leído con respaldo; revisa sexo y fecha de nacimiento.")
+                    else:
+                        warnings.append("No se pudo leer la fecha de nacimiento desde el PDF417.")
 
         if not fecha_nacimiento:
             warnings.append("Verifica la fecha de nacimiento.")

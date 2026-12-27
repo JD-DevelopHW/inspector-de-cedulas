@@ -73,3 +73,17 @@ export interface ExtensionSettings {
   apiKey: string;
   dateFormat: DateCopyFormat;
 }
+
+export interface CelyaFieldStatus {
+  field: string;
+  status: string;
+  value: string;
+  matchedBy: string;
+}
+
+export interface CelyaAutofillResponse {
+  reloadedAfterCedula: boolean;
+  filledCount: number;
+  alreadyFilledCount: number;
+  items: CelyaFieldStatus[];
+}

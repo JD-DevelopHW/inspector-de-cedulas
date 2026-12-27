@@ -39,6 +39,7 @@ def test_parse_cedula_azul_front_lines():
     assert res.nombre_completo == "LAURA CAMILA GOMEZ PEÑA"
     assert res.fecha_nacimiento == "1994-03-10"
     assert res.municipio_nacimiento == "BOGOTA D.C"
+    assert res.departamento_nacimiento == "BOGOTÁ D.C."
     assert res.fecha_expedicion == "2023-06-15"
     assert res.lugar_expedicion == "MEDELLIN"
     assert res.expedicion_confidence == "high"
