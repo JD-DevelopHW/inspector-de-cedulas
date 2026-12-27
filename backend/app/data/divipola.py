@@ -168,12 +168,64 @@ KNOWN_CITY_TOKENS: set[str] = {
 } | {"BOGOTA", "SANTAFE"}
 
 
+# Códigos internos DIVIPOL de la Registraduría Nacional (usados en el PDF417 de la cédula amarilla).
+# Son distintos a los códigos DANE (ej. en Registraduría: 01=Antioquia, 16=Bogotá D.C., 31=Valle).
+REGISTRADURIA_DEPARTAMENTOS: dict[str, str] = {
+    "01": "ANTIOQUIA",
+    "03": "ATLÁNTICO",
+    "05": "BOLÍVAR",
+    "07": "BOYACÁ",
+    "09": "CALDAS",
+    "11": "CAUCA",
+    "13": "CÓRDOBA",
+    "15": "CUNDINAMARCA",
+    "16": "BOGOTÁ D.C.",
+    "19": "CHOCÓ",
+    "21": "HUILA",
+    "23": "MAGDALENA",
+    "24": "RISARALDA",
+    "25": "NARIÑO",
+    "26": "TOLIMA",
+    "27": "NORTE DE SANTANDER",
+    "28": "SUCRE",
+    "29": "QUINDÍO",
+    "31": "VALLE DEL CAUCA",
+    "44": "CAQUETÁ",
+    "52": "META",
+    "68": "SANTANDER",
+}
+
+REGISTRADURIA_MUNICIPIOS: dict[str, str] = {
+    "01001": "MEDELLÍN",
+    "03001": "BARRANQUILLA",
+    "05001": "CARTAGENA",
+    "07001": "TUNJA",
+    "09001": "MANIZALES",
+    "11001": "POPAYÁN",
+    "13001": "MONTERÍA",
+    "16001": "BOGOTÁ D.C.",
+    "19001": "QUIBDÓ",
+    "21001": "NEIVA",
+    "23001": "SANTA MARTA",
+    "24001": "PEREIRA",
+    "25001": "PASTO",
+    "26001": "IBAGUÉ",
+    "27001": "CÚCUTA",
+    "28001": "SINCELEJO",
+    "29001": "ARMENIA",
+    "31001": "CALI",
+    "44001": "FLORENCIA",
+    "52001": "VILLAVICENCIO",
+    "68001": "BUCARAMANGA",
+}
+
+
 def resolve_divipola(dept_code: str, muni_code: str) -> tuple[str, str]:
-    """Devuelve (departamento, municipio) a partir de códigos DIVIPOLA de 2 y 3 dígitos."""
+    """Devuelve (departamento, municipio) a partir de códigos DIVIPOL de la Registraduría."""
     d = dept_code.strip().zfill(2) if dept_code.strip().isdigit() else ""
     m = muni_code.strip().zfill(3) if muni_code.strip().isdigit() else ""
-    dept_name = DEPARTAMENTOS.get(d, "")
-    muni_name = MUNICIPIOS.get(f"{d}{m}", "")
+    dept_name = REGISTRADURIA_DEPARTAMENTOS.get(d) or DEPARTAMENTOS.get(d, "")
+    muni_name = REGISTRADURIA_MUNICIPIOS.get(f"{d}{m}") or ""
     return dept_name, muni_name
 
 
@@ -181,6 +233,8 @@ def find_department_for_city(city_text: str) -> str:
     """Busca el departamento probable a partir del nombre de un municipio (útil para cédula azul)."""
     if not city_text:
         return ""
+    import re
+
     norm = (
         city_text.upper()
         .replace("Á", "A")
@@ -189,26 +243,26 @@ def find_department_for_city(city_text: str) -> str:
         .replace("Ó", "O")
         .replace("Ú", "U")
     )
-    # 1) Si viene explícito entre paréntesis, ej. "MEDELLIN (ANTIOQUIA)"
-    import re
 
+    # 1) Si viene explícito entre paréntesis o en el texto (ej. "MEDELLIN (ANTIOQUIA)" o "MEDELLIN ANTIOQUIA")
     m = re.search(r"\(([^)]+)\)", norm)
-    if m:
-        inside = m.group(1).strip()
-        for dept in DEPARTAMENTOS.values():
-            dept_norm = (
-                dept.replace("Á", "A")
-                .replace("É", "E")
-                .replace("Í", "I")
-                .replace("Ó", "O")
-                .replace("Ú", "U")
-            )
-            if inside in dept_norm or dept_norm in inside:
-                return dept
+    search_dept_text = m.group(1).strip() if m else norm
+    for dept in DEPARTAMENTOS.values():
+        dept_norm = (
+            dept.replace("Á", "A")
+            .replace("É", "E")
+            .replace("Í", "I")
+            .replace("Ó", "O")
+            .replace("Ú", "U")
+        )
+        dept_base = dept_norm.replace(" D.C.", "").strip()
+        if dept_base and dept_base in search_dept_text:
+            return dept
 
-    # 2) Buscar municipio en el diccionario DIVIPOLA
+    # 2) Buscar municipio en el diccionario DIVIPOLA (exacto o por tokens)
     clean_city = re.sub(r"\([^)]*\)", "", norm)
-    clean_city = re.sub(r"\b(d\.?\s*c\.?|dc)\b", "", clean_city).strip()
+    clean_city = re.sub(r"\b(d\.?\s*c\.?|dc)\b", "", clean_city, flags=re.IGNORECASE).strip()
+    city_tokens = [t for t in re.split(r"[\s,.-]+", clean_city) if len(t) >= 4]
     for code, muni_name in MUNICIPIOS.items():
         muni_norm = (
             muni_name.replace("Á", "A")
@@ -217,7 +271,9 @@ def find_department_for_city(city_text: str) -> str:
             .replace("Ó", "O")
             .replace("Ú", "U")
         )
-        muni_norm = re.sub(r"\b(d\.?\s*c\.?|dc)\b", "", muni_norm).strip()
+        muni_norm = re.sub(r"\b(d\.?\s*c\.?|dc)\b", "", muni_norm, flags=re.IGNORECASE).strip()
         if clean_city == muni_norm or (len(clean_city) >= 4 and clean_city in muni_norm):
+            return DEPARTAMENTOS.get(code[:2], "")
+        if any(tok == muni_norm for tok in city_tokens):
             return DEPARTAMENTOS.get(code[:2], "")
     return ""

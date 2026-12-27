@@ -25,7 +25,7 @@ def _build_synthetic_reverso_png(include_text: bool = True) -> bytes:
     buf[127:150] = "CAMILA".ljust(23).encode("latin-1")
     buf[151:152] = b"F"
     buf[152:160] = b"19940310"
-    buf[160:162] = b"11"
+    buf[160:162] = b"16"
     buf[162:165] = b"001"
     buf[166:168] = b"O+"
 

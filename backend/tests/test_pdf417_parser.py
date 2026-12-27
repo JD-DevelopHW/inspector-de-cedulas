@@ -48,7 +48,7 @@ def test_parse_standard_frame_with_enye():
         nombre2="PABLO",
         sexo="M",
         fecha_nac="19850128",
-        dpto="05",
+        dpto="01",
         muni="001",
         rh="A+",
     )
@@ -69,7 +69,7 @@ def test_parse_standard_frame_with_enye():
 
 def test_parse_with_extra_leading_nulls():
     parser = Pdf417ColombiaLegacyParser()
-    raw = build_pubdsk_frame(leading_nulls=17)
+    raw = build_pubdsk_frame(leading_nulls=17, dpto="16", muni="001")
     res = parser.parse(raw)
     assert res.numero_documento == "1020304050"
     assert res.segundo_apellido == "PEÑA"
@@ -94,7 +94,7 @@ def test_registry_rejects_non_colombian_code():
 
 def test_parse_divipola_when_rh_is_missing():
     parser = Pdf417ColombiaLegacyParser()
-    raw = build_pubdsk_frame(dpto="05", muni="001", rh="")
+    raw = build_pubdsk_frame(dpto="01", muni="001", rh="")
     res = parser.parse(raw)
     assert res.departamento_nacimiento == "ANTIOQUIA"
     assert res.municipio_nacimiento == "MEDELLÍN"

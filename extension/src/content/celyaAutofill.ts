@@ -85,6 +85,11 @@ function selectSmartOption(
 
   let candidates: string[] = [target];
   if (targetShort && targetShort !== target) candidates.push(targetShort);
+  // Si viene "medellin antioquia", también probar la primera palabra ("medellin")
+  const firstWord = targetShort.split(/\s+/)[0] || "";
+  if (firstWord.length >= 4 && !candidates.includes(firstWord)) {
+    candidates.push(firstWord);
+  }
 
   if (fieldKey === "tipoDocumento" && (target === "cc" || target === "cedula")) {
     candidates = ["cedula de ciudadania", "cc", "c.c"];

@@ -63,6 +63,25 @@ def test_parse_cedula_azul_infers_expedicion_from_expiration():
     assert res.fecha_expedicion == "2022-08-10"
 
 
+def test_parse_cedula_azul_city_with_department_in_parentheses():
+    lines = [
+        "NUIP 1020304050",
+        "APELLIDOS",
+        "PEREZ GOMEZ",
+        "NOMBRES",
+        "JUAN",
+        "FECHA DE NACIMIENTO",
+        "10 MAR 1994",
+        "LUGAR DE NACIMIENTO",
+        "MEDELLIN (ANTIOQUIA)",
+        "FECHA DE EXPEDICION",
+        "15 JUN 2023",
+    ]
+    res = parse_cedula_azul_lines(lines)
+    assert "MEDELLIN" in res.municipio_nacimiento
+    assert res.departamento_nacimiento == "ANTIOQUIA"
+
+
 def test_mrz_td1_fallback_parser():
     l1 = "ICCOL102030405<0<<<<<<<<<<<<<<"
     l2 = "9403101F3306158COL<<<<<<<<<<<6"
