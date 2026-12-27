@@ -79,16 +79,24 @@ Set-Content -Path (Join-Path $BundleDir "Abrir Analizador.cmd") -Value $AbrirCmd
 
 $FirewallCmd = @"
 @echo off
-echo Agregando regla en Firewall de Windows (puerto TCP 8000 en red Privada)...
+cd /d "%~dp0"
+echo Agregando reglas en Firewall de Windows (puerto TCP 8000 y AnalizadorCedulas.exe)...
 netsh advfirewall firewall delete rule name="AnalizadorCedulas-8000" >nul 2>nul
-netsh advfirewall firewall add rule name="AnalizadorCedulas-8000" dir=in action=allow protocol=TCP localport=8000 profile=private
+netsh advfirewall firewall delete rule name="AnalizadorCedulas-Exe" >nul 2>nul
+netsh advfirewall firewall add rule name="AnalizadorCedulas-8000" dir=in action=allow protocol=TCP localport=8000 profile=private,public
 if errorlevel 1 (
   echo.
-  echo [AVISO] Haz clic derecho sobre este archivo y elige "Ejecutar como administrador".
-) else (
-  echo.
-  echo [OK] Regla creada correctamente para red Wi-Fi privada.
+  echo [ERROR] No se pudo crear la regla. Haz clic derecho sobre este archivo y elige "Ejecutar como administrador".
+  pause
+  exit /b 1
 )
+netsh advfirewall firewall add rule name="AnalizadorCedulas-Exe" dir=in action=allow program="%~dp0AnalizadorCedulas.exe" profile=private,public enable=yes >nul 2>nul
+echo.
+echo [OK] Reglas creadas para redes Privadas y Publicas (puerto 8000).
+echo.
+echo IPs locales de este PC (verifica que coincida con la URL del QR):
+ipconfig | findstr /i "IPv4"
+echo.
 pause
 "@
 Set-Content -Path (Join-Path $BundleDir "Permitir Firewall (ejecutar como Admin).cmd") -Value $FirewallCmd -Encoding ASCII
