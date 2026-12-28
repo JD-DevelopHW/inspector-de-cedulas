@@ -14,7 +14,11 @@
     "http://127.0.0.1:8000/*",
     "http://localhost:8000/*",
     "https://*.celya.net/*",
-    "https://celya.net/*"
+    "https://celya.net/*",
+    "https://*.sumas.co/*",
+    "https://sumas.co/*",
+    "https://*.mundosumas.com/*",
+    "https://mundosumas.com/*"
   ],
   "optional_host_permissions": [
     "https://*/*",

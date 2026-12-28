@@ -10,6 +10,7 @@ import type {
   CelyaStepResult,
   CelyaValuesPayload,
 } from "../content/celyaAutofill";
+import type { SumasFillResult, SumasValuesPayload } from "../content/sumasAutofill";
 import { formatCountdown } from "../shared/formatters";
 import {
   DEFAULT_SETTINGS,
@@ -40,6 +41,7 @@ export function App() {
   const [ttlDisplay, setTtlDisplay] = useState("");
   const [notice, setNotice] = useState("");
   const [celyaBusy, setCelyaBusy] = useState(false);
+  const [sumasBusy, setSumasBusy] = useState(false);
   const [celyaError, setCelyaError] = useState("");
 
   const patchTimerRef = useRef<number | null>(null);
@@ -355,6 +357,76 @@ export function App() {
     }
   };
 
+  const handleSumasAutofill = async () => {
+    if (!session) return;
+    setCelyaError("");
+    setSumasBusy(true);
+    try {
+      const [tabInfo] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tabInfo?.id || !tabInfo.url) {
+        setCelyaError("No se encontró una pestaña web activa.");
+        return;
+      }
+
+      const parsedUrl = new URL(tabInfo.url);
+      if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+        setCelyaError("Abre primero la página de Sumas Pay en la pestaña activa.");
+        return;
+      }
+
+      const originPattern = `${parsedUrl.protocol}//${parsedUrl.hostname}/*`;
+      const hasPerm = await chrome.permissions.contains({ origins: [originPattern] });
+      if (!hasPerm) {
+        const granted = await chrome.permissions.request({ origins: [originPattern] });
+        if (!granted) {
+          setCelyaError(`Permiso denegado para ${parsedUrl.hostname}.`);
+          return;
+        }
+      }
+
+      const values: SumasValuesPayload = {
+        numeroDocumento: session.identity.numeroDocumento,
+        fechaNacimiento: session.identity.fechaNacimiento,
+        fechaExpedicion: session.identity.fechaExpedicion,
+        primerNombre: session.identity.primerNombre,
+        segundoNombre: session.identity.segundoNombre,
+        primerApellido: session.identity.primerApellido,
+        segundoApellido: session.identity.segundoApellido,
+        sexo: session.identity.sexo,
+        telefono: session.manual.telefono,
+        correo: session.manual.correo,
+        direccion: session.manual.direccion,
+        municipioResidencia: session.manual.municipioResidencia,
+        departamentoResidencia: session.manual.departamentoResidencia,
+      };
+
+      await chrome.scripting.executeScript({
+        target: { tabId: tabInfo.id, allFrames: false },
+        files: ["sumasAutofill.js"],
+      });
+
+      const results = await chrome.scripting.executeScript({
+        target: { tabId: tabInfo.id, allFrames: false },
+        func: (v: SumasValuesPayload) =>
+          window.__sumasFillStep ? window.__sumasFillStep(v) : null,
+        args: [values],
+      });
+
+      const res = results[0]?.result as SumasFillResult | null;
+      if (!res) {
+        setCelyaError("No se pudo ejecutar el relleno en esta pestaña.");
+        return;
+      }
+      setNotice(
+        `Sumas Pay: ${res.filledCount} campos llenados${res.alreadyFilledCount > 0 ? `, ${res.alreadyFilledCount} ya venían llenos` : ""}.`,
+      );
+    } catch (err) {
+      setCelyaError((err as Error).message || "No se pudo rellenar Sumas Pay.");
+    } finally {
+      setSumasBusy(false);
+    }
+  };
+
   const handleRenewTtl = async () => {
     if (!session) return;
     const updated = await patchSession(settings, session.id, { renewTtl: true }).catch(() => null);
@@ -454,14 +526,24 @@ export function App() {
             ) : (
               <>
                 <div className="card">
-                  <h2>Autorrellenar Celya</h2>
-                  <button
-                    className="btn btn-primary"
-                    disabled={celyaBusy}
-                    onClick={handleCelyaAutofill}
-                  >
-                    {celyaBusy ? "Consultando y llenando Celya..." : "Rellenar Celya en esta pestaña"}
-                  </button>
+                  <h2>Autorrellenar portales</h2>
+                  <div className="field-grid">
+                    <button
+                      className="btn btn-primary"
+                      disabled={celyaBusy || sumasBusy}
+                      onClick={handleCelyaAutofill}
+                    >
+                      {celyaBusy ? "Consultando y llenando Celya..." : "Rellenar Celya en esta pestaña"}
+                    </button>
+                    <button
+                      className="btn btn-secondary"
+                      style={{ width: "100%" }}
+                      disabled={celyaBusy || sumasBusy}
+                      onClick={handleSumasAutofill}
+                    >
+                      {sumasBusy ? "Llenando Sumas Pay..." : "Rellenar Sumas Pay (paso actual)"}
+                    </button>
+                  </div>
                   {celyaError && (
                     <div className="alert alert-err" style={{ marginTop: 8 }}>
                       {celyaError}
