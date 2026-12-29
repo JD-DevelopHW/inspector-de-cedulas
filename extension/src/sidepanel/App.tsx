@@ -11,6 +11,10 @@ import type {
   CelyaValuesPayload,
 } from "../content/celyaAutofill";
 import type { SumasFillResult, SumasValuesPayload } from "../content/sumasAutofill";
+import type {
+  LlevaloYaFillResult,
+  LlevaloYaValuesPayload,
+} from "../content/llevaloYaAutofill";
 import { formatCountdown } from "../shared/formatters";
 import {
   DEFAULT_SETTINGS,
@@ -42,6 +46,7 @@ export function App() {
   const [notice, setNotice] = useState("");
   const [celyaBusy, setCelyaBusy] = useState(false);
   const [sumasBusy, setSumasBusy] = useState(false);
+  const [llevaloYaBusy, setLlevaloYaBusy] = useState(false);
   const [celyaError, setCelyaError] = useState("");
 
   const patchTimerRef = useRef<number | null>(null);
@@ -427,6 +432,82 @@ export function App() {
     }
   };
 
+  const handleLlevaloYaAutofill = async () => {
+    if (!session) return;
+    setCelyaError("");
+    setLlevaloYaBusy(true);
+    try {
+      const [tabInfo] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tabInfo?.id || !tabInfo.url) {
+        setCelyaError("No se encontró una pestaña web activa.");
+        return;
+      }
+
+      const parsedUrl = new URL(tabInfo.url);
+      if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+        setCelyaError("Abre primero la página de LlévaloYa en la pestaña activa.");
+        return;
+      }
+
+      const originPattern = `${parsedUrl.protocol}//${parsedUrl.hostname}/*`;
+      const values: LlevaloYaValuesPayload = {
+        tipoDocumento: session.identity.tipoDocumento || "CC",
+        numeroDocumento: session.identity.numeroDocumento,
+        primerNombre: session.identity.primerNombre,
+        primerApellido: session.identity.primerApellido,
+        fechaExpedicion: session.identity.fechaExpedicion,
+        telefono: session.manual.telefono,
+        correo: session.manual.correo,
+        departamentoResidencia: session.manual.departamentoResidencia,
+        sexo: session.identity.sexo,
+      };
+
+      const injectAndFill = async () => {
+        await chrome.scripting.executeScript({
+          target: { tabId: tabInfo.id!, allFrames: true },
+          files: ["llevaloYaAutofill.js"],
+        });
+        return await chrome.scripting.executeScript({
+          target: { tabId: tabInfo.id!, allFrames: true },
+          func: (v: LlevaloYaValuesPayload) =>
+            window.__llevaloYaFill ? window.__llevaloYaFill(v) : null,
+          args: [values],
+        });
+      };
+
+      let results;
+      try {
+        results = await injectAndFill();
+      } catch {
+        const hasPerm = await chrome.permissions.contains({ origins: [originPattern] });
+        if (!hasPerm) {
+          const granted = await chrome.permissions.request({ origins: [originPattern] });
+          if (!granted) {
+            setCelyaError(`Permiso denegado para ${parsedUrl.hostname}.`);
+            return;
+          }
+        }
+        results = await injectAndFill();
+      }
+      let filledCount = 0;
+      let alreadyFilledCount = 0;
+      for (const r of results) {
+        const res = r.result as LlevaloYaFillResult | null;
+        if (!res) continue;
+        filledCount += res.filledCount;
+        alreadyFilledCount += res.alreadyFilledCount;
+      }
+
+      setNotice(
+        `LlévaloYa: ${filledCount} campos llenados${alreadyFilledCount > 0 ? `, ${alreadyFilledCount} ya venían llenos` : ""}.`,
+      );
+    } catch (err) {
+      setCelyaError((err as Error).message || "No se pudo rellenar LlévaloYa.");
+    } finally {
+      setLlevaloYaBusy(false);
+    }
+  };
+
   const handleRenewTtl = async () => {
     if (!session) return;
     const updated = await patchSession(settings, session.id, { renewTtl: true }).catch(() => null);
@@ -531,7 +612,7 @@ export function App() {
                     <button
                       type="button"
                       className="btn-financiera btn-celya"
-                      disabled={celyaBusy || sumasBusy}
+                      disabled={celyaBusy || sumasBusy || llevaloYaBusy}
                       onClick={handleCelyaAutofill}
                     >
                       <span className="btn-financiera-title">
@@ -544,7 +625,7 @@ export function App() {
                     <button
                       type="button"
                       className="btn-financiera btn-sumas"
-                      disabled={celyaBusy || sumasBusy}
+                      disabled={celyaBusy || sumasBusy || llevaloYaBusy}
                       onClick={handleSumasAutofill}
                     >
                       <span className="btn-financiera-title">
@@ -552,6 +633,19 @@ export function App() {
                       </span>
                       <span className="btn-financiera-desc">
                         Completa los campos del paso visible en pantalla sin tocar el captcha.
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-financiera btn-llevaloya"
+                      disabled={celyaBusy || sumasBusy || llevaloYaBusy}
+                      onClick={handleLlevaloYaAutofill}
+                    >
+                      <span className="btn-financiera-title">
+                        {llevaloYaBusy ? "LlévaloYa · Llenando..." : "LlévaloYa"}
+                      </span>
+                      <span className="btn-financiera-desc">
+                        Rellena datos personales, expedición, departamento y género sin enviar.
                       </span>
                     </button>
                   </div>

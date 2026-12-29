@@ -27,6 +27,7 @@ export default defineConfig({
         serviceWorker: resolve(__dirname, "src/background/serviceWorker.ts"),
         celyaAutofill: resolve(__dirname, "src/content/celyaAutofill.ts"),
         sumasAutofill: resolve(__dirname, "src/content/sumasAutofill.ts"),
+        llevaloYaAutofill: resolve(__dirname, "src/content/llevaloYaAutofill.ts"),
       },
       output: {
         entryFileNames: "[name].js",
