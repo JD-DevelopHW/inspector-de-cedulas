@@ -18,7 +18,9 @@
     "https://*.sumas.co/*",
     "https://sumas.co/*",
     "https://*.mundosumas.com/*",
-    "https://mundosumas.com/*"
+    "https://mundosumas.com/*",
+    "https://*.addi.com/*",
+    "https://addi.com/*"
   ],
   "optional_host_permissions": [
     "https://*/*",

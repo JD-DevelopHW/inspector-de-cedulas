@@ -28,6 +28,7 @@ export default defineConfig({
         celyaAutofill: resolve(__dirname, "src/content/celyaAutofill.ts"),
         sumasAutofill: resolve(__dirname, "src/content/sumasAutofill.ts"),
         llevaloYaAutofill: resolve(__dirname, "src/content/llevaloYaAutofill.ts"),
+        addiAutofill: resolve(__dirname, "src/content/addiAutofill.ts"),
       },
       output: {
         entryFileNames: "[name].js",

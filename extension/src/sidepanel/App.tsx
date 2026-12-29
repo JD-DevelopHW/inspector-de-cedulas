@@ -15,6 +15,7 @@ import type {
   LlevaloYaFillResult,
   LlevaloYaValuesPayload,
 } from "../content/llevaloYaAutofill";
+import type { AddiFillResult, AddiValuesPayload } from "../content/addiAutofill";
 import { formatCountdown } from "../shared/formatters";
 import {
   DEFAULT_SETTINGS,
@@ -47,6 +48,7 @@ export function App() {
   const [celyaBusy, setCelyaBusy] = useState(false);
   const [sumasBusy, setSumasBusy] = useState(false);
   const [llevaloYaBusy, setLlevaloYaBusy] = useState(false);
+  const [addiBusy, setAddiBusy] = useState(false);
   const [celyaError, setCelyaError] = useState("");
 
   const patchTimerRef = useRef<number | null>(null);
@@ -508,6 +510,97 @@ export function App() {
     }
   };
 
+  const handleAddiAutofill = async () => {
+    if (!session) return;
+    setCelyaError("");
+    setAddiBusy(true);
+    try {
+      const [tabInfo] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tabInfo?.id || !tabInfo.url) {
+        setCelyaError("No se encontró una pestaña web activa.");
+        return;
+      }
+
+      const parsedUrl = new URL(tabInfo.url);
+      if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+        setCelyaError("Abre primero la página de Addi en la pestaña activa.");
+        return;
+      }
+
+      const originPattern = `${parsedUrl.protocol}//${parsedUrl.hostname}/*`;
+      const id = session.identity;
+      const nombresCompletos =
+        id.nombresCompletos || [id.primerNombre, id.segundoNombre].filter(Boolean).join(" ");
+      const apellidosCompletos =
+        id.apellidosCompletos || [id.primerApellido, id.segundoApellido].filter(Boolean).join(" ");
+      const nombreCompleto =
+        id.nombreCompleto || [nombresCompletos, apellidosCompletos].filter(Boolean).join(" ");
+
+      const values: AddiValuesPayload = {
+        numeroDocumento: id.numeroDocumento,
+        fechaExpedicion: id.fechaExpedicion,
+        fechaNacimiento: id.fechaNacimiento,
+        primerNombre: id.primerNombre,
+        segundoNombre: id.segundoNombre,
+        nombresCompletos,
+        primerApellido: id.primerApellido,
+        segundoApellido: id.segundoApellido,
+        apellidosCompletos,
+        nombreCompleto,
+        telefono: session.manual.telefono,
+        correo: session.manual.correo,
+        direccion: session.manual.direccion,
+        municipioResidencia: session.manual.municipioResidencia,
+        departamentoResidencia: session.manual.departamentoResidencia,
+        sexo: id.sexo,
+      };
+
+      const injectAndFill = async () => {
+        await chrome.scripting.executeScript({
+          target: { tabId: tabInfo.id!, allFrames: false },
+          files: ["addiAutofill.js"],
+        });
+        return await chrome.scripting.executeScript({
+          target: { tabId: tabInfo.id!, allFrames: false },
+          func: (v: AddiValuesPayload) => (window.__addiFillStep ? window.__addiFillStep(v) : null),
+          args: [values],
+        });
+      };
+
+      let results;
+      try {
+        results = await injectAndFill();
+      } catch {
+        const hasPerm = await chrome.permissions.contains({ origins: [originPattern] });
+        if (!hasPerm) {
+          const granted = await chrome.permissions.request({ origins: [originPattern] });
+          if (!granted) {
+            setCelyaError(`Permiso denegado para ${parsedUrl.hostname}.`);
+            return;
+          }
+        }
+        results = await injectAndFill();
+      }
+
+      const res = results[0]?.result as AddiFillResult | null;
+      if (!res) {
+        setCelyaError("No se pudo ejecutar el relleno en esta pestaña.");
+        return;
+      }
+      if (!res.hasInputs) {
+        setCelyaError("Pulsa 'Pedir un cupo' o 'Ya soy cliente' en Addi antes de rellenar.");
+        return;
+      }
+      setNotice(
+        `Addi: ${res.filledCount} campos llenados${res.alreadyFilledCount > 0 ? `, ${res.alreadyFilledCount} ya venían llenos` : ""}.`,
+      );
+    } catch (err) {
+      setCelyaError((err as Error).message || "No se pudo rellenar Addi.");
+    } finally {
+      setAddiBusy(false);
+    }
+  };
+
   const handleRenewTtl = async () => {
     if (!session) return;
     const updated = await patchSession(settings, session.id, { renewTtl: true }).catch(() => null);
@@ -612,7 +705,7 @@ export function App() {
                     <button
                       type="button"
                       className="btn-financiera btn-celya"
-                      disabled={celyaBusy || sumasBusy || llevaloYaBusy}
+                      disabled={celyaBusy || sumasBusy || llevaloYaBusy || addiBusy}
                       onClick={handleCelyaAutofill}
                     >
                       <span className="btn-financiera-title">
@@ -625,7 +718,7 @@ export function App() {
                     <button
                       type="button"
                       className="btn-financiera btn-sumas"
-                      disabled={celyaBusy || sumasBusy || llevaloYaBusy}
+                      disabled={celyaBusy || sumasBusy || llevaloYaBusy || addiBusy}
                       onClick={handleSumasAutofill}
                     >
                       <span className="btn-financiera-title">
@@ -638,7 +731,7 @@ export function App() {
                     <button
                       type="button"
                       className="btn-financiera btn-llevaloya"
-                      disabled={celyaBusy || sumasBusy || llevaloYaBusy}
+                      disabled={celyaBusy || sumasBusy || llevaloYaBusy || addiBusy}
                       onClick={handleLlevaloYaAutofill}
                     >
                       <span className="btn-financiera-title">
@@ -646,6 +739,19 @@ export function App() {
                       </span>
                       <span className="btn-financiera-desc">
                         Rellena datos personales, expedición, departamento y género sin enviar.
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-financiera btn-addi"
+                      disabled={celyaBusy || sumasBusy || llevaloYaBusy || addiBusy}
+                      onClick={handleAddiAutofill}
+                    >
+                      <span className="btn-financiera-title">
+                        {addiBusy ? "Addi · Llenando..." : "Addi"}
+                      </span>
+                      <span className="btn-financiera-desc">
+                        Rellena el campo visible de cada paso en preapproval.addi.com sin enviar.
                       </span>
                     </button>
                   </div>
