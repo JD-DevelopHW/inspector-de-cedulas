@@ -34,7 +34,7 @@ def test_upload_intent_lifecycle():
 
     page = client.get(f"/upload/{token}")
     assert page.status_code == 200
-    assert "Enviar cédula" in page.text
+    assert "Escanear cédula" in page.text
     assert "Cédula Azul / Digital" in page.text
 
     del_resp = client.delete(f"/api/upload-intents/{token}", headers=AUTH_HEADERS)

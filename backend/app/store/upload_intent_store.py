@@ -66,7 +66,7 @@ class UploadIntentStore:
                 return intent
             return intent
 
-    async def begin_processing(self, token: str) -> tuple[bool, str]:
+    async def begin_processing(self, token: str, count_attempt: bool = True) -> tuple[bool, str]:
         """Marca el token como en proceso para evitar subidas duplicadas simultáneas."""
         async with self._lock:
             intent = self._intents.get(token)
@@ -82,19 +82,26 @@ class UploadIntentStore:
                 return False, "CANCELLED"
             if intent.status == "processing":
                 return False, "PROCESSING"
-            if intent.attempts >= intent.max_attempts:
+            if count_attempt and intent.attempts >= intent.max_attempts:
                 intent.status = "cancelled"
                 return False, "MAX_ATTEMPTS"
 
             intent.status = "processing"
-            intent.attempts += 1
+            if count_attempt:
+                intent.attempts += 1
             self._broadcast_locked(
                 intent,
-                {"event": "processing", "data": {"attempt": intent.attempts}},
+                {"event": "processing", "data": {"attempt": max(1, intent.attempts)}},
             )
             return True, "OK"
 
-    async def allow_retry(self, token: str, error_code: str, message: str) -> None:
+    async def allow_retry(
+        self,
+        token: str,
+        error_code: str,
+        message: str,
+        count_attempt: bool = True,
+    ) -> None:
         """Permite reintentar en el mismo QR si la foto salió borrosa."""
         async with self._lock:
             intent = self._intents.get(token)
@@ -102,7 +109,7 @@ class UploadIntentStore:
                 return
             intent.last_error = message
             is_expired = intent.expires_at is not None and _utcnow() >= intent.expires_at
-            if intent.attempts >= intent.max_attempts or is_expired:
+            if (count_attempt and intent.attempts >= intent.max_attempts) or is_expired:
                 intent.status = "expired"
                 self._broadcast_locked(
                     intent,
@@ -117,7 +124,7 @@ class UploadIntentStore:
                         "data": {
                             "code": error_code,
                             "message": message,
-                            "attemptsLeft": intent.max_attempts - intent.attempts,
+                            "attemptsLeft": max(1, intent.max_attempts - intent.attempts),
                         },
                     },
                 )

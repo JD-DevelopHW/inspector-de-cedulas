@@ -291,30 +291,35 @@ async def mobile_upload_submit(
     token: str,
     image: UploadFile = File(...),
     doc_type: str = Form(default="auto"),
+    live_frame: str = Form(default="0"),
 ):
-    ok, reason = await upload_intent_store.begin_processing(token)
+    is_live = live_frame.strip() in ("1", "true", "True")
+    ok, reason = await upload_intent_store.begin_processing(token, count_attempt=not is_live)
     if not ok:
         if reason in ("EXPIRED", "ALREADY_USED", "CANCELLED"):
             raise HTTPException(status_code=410, detail="Este enlace QR ya expiró o fue utilizado.")
         if reason == "PROCESSING":
-            raise HTTPException(status_code=409, detail="Ya se está procesando una foto para este QR.")
+            raise HTTPException(status_code=409, detail="Ya se está procesando un fotograma para este QR.")
         raise HTTPException(status_code=404, detail="Enlace QR inválido.")
 
     raw_bytes = await _read_upload_limited(image)
     try:
         session, processing_ms = await _process_image_bytes(raw_bytes, doc_type=doc_type)
     except InvalidImageError as exc:
-        await upload_intent_store.allow_retry(token, "IMAGE_INVALID", str(exc))
+        await upload_intent_store.allow_retry(token, "IMAGE_INVALID", str(exc), count_attempt=not is_live)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except (Pdf417NotFoundError, DigitalIdNotReadableError) as exc:
-        await upload_intent_store.allow_retry(token, "PDF417_NOT_FOUND", str(exc))
+        await upload_intent_store.allow_retry(token, "PDF417_NOT_FOUND", str(exc), count_attempt=not is_live)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except UnsupportedDocumentError as exc:
-        await upload_intent_store.allow_retry(token, "UNSUPPORTED_DOCUMENT", str(exc))
+        await upload_intent_store.allow_retry(token, "UNSUPPORTED_DOCUMENT", str(exc), count_attempt=not is_live)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception:
         await upload_intent_store.allow_retry(
-            token, "PROCESSING_ERROR", "No se pudo procesar la foto. Intenta nuevamente."
+            token,
+            "PROCESSING_ERROR",
+            "No se pudo procesar la foto. Intenta nuevamente.",
+            count_attempt=not is_live,
         )
         raise HTTPException(status_code=500, detail="Error procesando la imagen.")
 

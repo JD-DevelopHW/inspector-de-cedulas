@@ -79,3 +79,23 @@ async def test_upload_intent_one_time_and_retry():
     # No permite reusar el QR ya completado
     ok3, reason3 = await intents.begin_processing(intent.token)
     assert ok3 is False and reason3 == "ALREADY_USED"
+
+
+@pytest.mark.asyncio
+async def test_upload_intent_live_frames_do_not_exhaust_attempts():
+    intents = UploadIntentStore(ttl_seconds=0)
+    intent = await intents.create()
+
+    # Simular 8 fotogramas en vivo seguidos sin éxito (max_attempts=5 no debe cancelar el QR)
+    for _ in range(8):
+        ok, reason = await intents.begin_processing(intent.token, count_attempt=False)
+        assert ok is True and reason == "OK"
+        await intents.allow_retry(intent.token, "PDF417_NOT_FOUND", "Desenfocado", count_attempt=False)
+
+    assert intent.status == "waiting"
+    assert intent.attempts == 0
+
+    ok_final, _ = await intents.begin_processing(intent.token, count_attempt=False)
+    assert ok_final is True
+    await intents.complete(intent.token, {"id": "sess-live"}, 180)
+    assert intent.status == "completed"
