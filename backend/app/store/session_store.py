@@ -15,7 +15,7 @@ def utcnow() -> datetime:
 class SessionStore:
     """Almacén temporal en memoria (cero persistencia a disco, cero logs de PII)."""
 
-    def __init__(self, ttl_minutes: int = 25) -> None:
+    def __init__(self, ttl_minutes: int = 40) -> None:
         self._ttl = timedelta(minutes=ttl_minutes)
         self._sessions: dict[str, SessionRecord] = {}
         self._lock = asyncio.Lock()

@@ -50,8 +50,10 @@ async def test_session_store_expiration_sweep():
 
 @pytest.mark.asyncio
 async def test_upload_intent_one_time_and_retry():
-    intents = UploadIntentStore(ttl_seconds=180)
+    intents = UploadIntentStore(ttl_seconds=0)
     intent = await intents.create()
+    assert intent.expires_at is None
+    assert await intents.sweep_expired() == 0
     _, q = await intents.subscribe(intent.token)
     assert q is not None
 

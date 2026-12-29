@@ -220,7 +220,10 @@ async def upload_intent_events(token: str, request: Request):
 
     async def event_stream():
         try:
-            initial = {"status": intent.status, "expiresAt": intent.expires_at.isoformat()}
+            initial = {
+                "status": intent.status,
+                "expiresAt": intent.expires_at.isoformat() if intent.expires_at else None,
+            }
             yield f"event: ready\ndata: {json.dumps(initial)}\n\n"
             if intent.status in ("completed", "expired", "cancelled"):
                 return

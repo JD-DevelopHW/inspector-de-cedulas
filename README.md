@@ -4,8 +4,8 @@ Herramienta local (un único PC) para extraer datos de la **cédula de ciudadan�
 
 ## Privacidad y seguridad
 - Las fotos se procesan exclusivamente en RAM (`bytes` -> OpenCV -> `zxing-cpp` / `RapidOCR`) y **nunca** se guardan en disco.
-- El enlace QR es de **un solo uso** y expira en `3 minutos` (red local Wi-Fi).
-- Las sesiones expiran automáticamente en `25 minutos` o de inmediato con **Limpiar**.
+- El enlace QR es de **un solo uso** (red local Wi-Fi) y no caduca por tiempo mientras esperas la foto.
+- Las sesiones de datos expiran automáticamente en `40 minutos` o de inmediato con **Limpiar**.
 - La extensión **no** accede ni modifica ninguna página web (solo usa `sidePanel` y `storage`).
 
 ## 1. Iniciar el backend (Python)

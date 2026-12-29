@@ -5,7 +5,6 @@ import {
   scanDirectImage,
   subscribeUploadIntentEvents,
 } from "../../shared/api";
-import { formatCountdown } from "../../shared/formatters";
 import { ExtensionSettings, SessionRecord, UploadIntentResponse } from "../../shared/types";
 
 interface QrPanelProps {
@@ -19,7 +18,6 @@ export function QrPanel({ settings, backendOk, onScanComplete, onOpenSettings }:
   const [intent, setIntent] = useState<UploadIntentResponse | null>(null);
   const [statusText, setStatusText] = useState("Generando código QR...");
   const [statusKind, setStatusKind] = useState<"idle" | "processing" | "error">("idle");
-  const [countdown, setCountdown] = useState("03:00");
   const [uploadingDirect, setUploadingDirect] = useState(false);
   const [directError, setDirectError] = useState("");
   const [docType, setDocType] = useState<"auto" | "amarilla" | "azul">("auto");
@@ -90,15 +88,6 @@ export function QrPanel({ settings, backendOk, onScanComplete, onOpenSettings }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backendOk, settings.backendUrl, settings.apiKey]);
 
-  useEffect(() => {
-    if (!intent?.expiresAt) return;
-    setCountdown(formatCountdown(intent.expiresAt));
-    const id = window.setInterval(() => {
-      setCountdown(formatCountdown(intent.expiresAt));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [intent?.expiresAt]);
-
   const handleDirectFile = async (file: File | Blob | null) => {
     if (!file) return;
     setDirectError("");
@@ -153,7 +142,6 @@ export function QrPanel({ settings, backendOk, onScanComplete, onOpenSettings }:
       <div className="card">
         <div className="row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
           <h2 style={{ margin: 0 }}>Escanear desde celular (QR)</h2>
-          {intent && <span className="badge badge-high">{countdown}</span>}
         </div>
 
         <div className="qr-box">

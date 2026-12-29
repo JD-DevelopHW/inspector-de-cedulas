@@ -79,8 +79,8 @@ class UploadIntentResponse(BaseModel):
     token: str
     url: str
     qr_svg: str = Field(alias="qrSvg")
-    expires_at: datetime = Field(alias="expiresAt")
-    ttl_seconds: int = Field(alias="ttlSeconds")
+    expires_at: datetime | None = Field(default=None, alias="expiresAt")
+    ttl_seconds: int = Field(default=0, alias="ttlSeconds")
 
 
 class HealthResponse(BaseModel):

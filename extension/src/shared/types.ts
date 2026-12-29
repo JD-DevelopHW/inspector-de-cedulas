@@ -55,7 +55,7 @@ export interface UploadIntentResponse {
   token: string;
   url: string;
   qrSvg: string;
-  expiresAt: string;
+  expiresAt: string | null;
   ttlSeconds: number;
 }
 

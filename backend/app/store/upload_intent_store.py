@@ -18,7 +18,7 @@ def _utcnow() -> datetime:
 class UploadIntent:
     token: str
     created_at: datetime
-    expires_at: datetime
+    expires_at: datetime | None
     status: IntentStatus = "waiting"
     session_id: str | None = None
     last_error: str = ""
@@ -30,9 +30,9 @@ class UploadIntent:
 class UploadIntentStore:
     """Gestiona tokens QR de un solo uso para subir la foto desde el celular."""
 
-    def __init__(self, ttl_seconds: int = 180) -> None:
-        self._ttl = timedelta(seconds=ttl_seconds)
-        self._ttl_seconds = ttl_seconds
+    def __init__(self, ttl_seconds: int = 0) -> None:
+        self._ttl = timedelta(seconds=ttl_seconds) if ttl_seconds > 0 else None
+        self._ttl_seconds = max(0, ttl_seconds)
         self._intents: dict[str, UploadIntent] = {}
         self._lock = asyncio.Lock()
 
@@ -45,7 +45,7 @@ class UploadIntentStore:
         intent = UploadIntent(
             token=secrets.token_urlsafe(12),
             created_at=now,
-            expires_at=now + self._ttl,
+            expires_at=(now + self._ttl) if self._ttl is not None else None,
         )
         async with self._lock:
             self._intents[intent.token] = intent
@@ -56,7 +56,11 @@ class UploadIntentStore:
             intent = self._intents.get(token)
             if intent is None:
                 return None
-            if _utcnow() >= intent.expires_at and intent.status in ("waiting", "processing"):
+            if (
+                intent.expires_at is not None
+                and _utcnow() >= intent.expires_at
+                and intent.status in ("waiting", "processing")
+            ):
                 intent.status = "expired"
                 self._broadcast_locked(intent, {"event": "expired", "data": {}})
                 return intent
@@ -68,7 +72,7 @@ class UploadIntentStore:
             intent = self._intents.get(token)
             if intent is None:
                 return False, "NOT_FOUND"
-            if _utcnow() >= intent.expires_at:
+            if intent.expires_at is not None and _utcnow() >= intent.expires_at:
                 intent.status = "expired"
                 self._broadcast_locked(intent, {"event": "expired", "data": {}})
                 return False, "EXPIRED"
@@ -97,7 +101,8 @@ class UploadIntentStore:
             if intent is None or intent.status != "processing":
                 return
             intent.last_error = message
-            if intent.attempts >= intent.max_attempts or _utcnow() >= intent.expires_at:
+            is_expired = intent.expires_at is not None and _utcnow() >= intent.expires_at
+            if intent.attempts >= intent.max_attempts or is_expired:
                 intent.status = "expired"
                 self._broadcast_locked(
                     intent,
@@ -164,12 +169,18 @@ class UploadIntentStore:
         async with self._lock:
             for token in list(self._intents.keys()):
                 intent = self._intents[token]
-                if now >= intent.expires_at and intent.status in ("waiting", "processing"):
+                if (
+                    intent.expires_at is not None
+                    and now >= intent.expires_at
+                    and intent.status in ("waiting", "processing")
+                ):
                     intent.status = "expired"
                     self._broadcast_locked(intent, {"event": "expired", "data": {}})
-                if now >= intent.expires_at + grace or (
+                expired_and_old = intent.expires_at is not None and now >= intent.expires_at + grace
+                done_and_old = (
                     intent.status in ("completed", "cancelled") and now >= intent.created_at + grace
-                ):
+                )
+                if expired_and_old or done_and_old:
                     self._intents.pop(token, None)
                     removed += 1
         return removed

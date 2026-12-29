@@ -78,8 +78,8 @@ class Settings(BaseSettings):
     port: int = 8000
     lan_ip: str = ""
     api_key: str = ""
-    session_ttl_minutes: int = 25
-    upload_token_ttl_seconds: int = 180
+    session_ttl_minutes: int = 40
+    upload_token_ttl_seconds: int = 0
     max_upload_mb: int = 12
     enable_expedicion_ocr: bool = True
     allow_local_no_auth: bool = False
