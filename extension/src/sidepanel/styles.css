@@ -147,6 +147,104 @@ body {
 .btn-copied { background: var(--success-bg); color: var(--success); border-color: #a7f3d0; }
 .btn-sm { padding: 4px 8px; font-size: 11px; border-radius: 6px; white-space: nowrap; }
 
+.btn-financiera {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.btn-financiera::after {
+  content: "";
+  position: absolute;
+  top: -40%;
+  left: -75%;
+  width: 55%;
+  height: 180%;
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.38) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: skewX(-20deg);
+  transition: left 0.55s ease;
+  pointer-events: none;
+}
+
+.btn-financiera:hover:not(:disabled)::after {
+  left: 130%;
+}
+
+.btn-financiera:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+.btn-financiera:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.btn-financiera:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.btn-financiera-title {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.btn-financiera-desc {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.3;
+  opacity: 0.92;
+}
+
+/* Celya: dorado metalizado (#FFC720) con texto verde petróleo (#0E3838) */
+.btn-celya {
+  color: #0e3838;
+  border: 1px solid #d99b00;
+  background: linear-gradient(
+    145deg,
+    #ffe27a 0%,
+    #ffc720 38%,
+    #eab005 62%,
+    #ffd95e 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -1px 0 rgba(120, 80, 0, 0.25),
+    0 3px 8px rgba(217, 155, 0, 0.25);
+}
+
+/* Sumas Pay: naranja metalizado (#F97316 / #C2410C) con texto blanco */
+.btn-sumas {
+  color: #ffffff;
+  border: 1px solid #c2410c;
+  background: linear-gradient(
+    145deg,
+    #ffa94d 0%,
+    #f97316 38%,
+    #ea580c 65%,
+    #fb923c 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0 rgba(124, 45, 18, 0.4),
+    0 3px 8px rgba(234, 88, 12, 0.28);
+}
+
 .quick-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

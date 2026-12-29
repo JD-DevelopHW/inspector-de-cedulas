@@ -529,19 +529,30 @@ export function App() {
                   <h2>Autorrellenar portales</h2>
                   <div className="field-grid">
                     <button
-                      className="btn btn-primary"
+                      type="button"
+                      className="btn-financiera btn-celya"
                       disabled={celyaBusy || sumasBusy}
                       onClick={handleCelyaAutofill}
                     >
-                      {celyaBusy ? "Consultando y llenando Celya..." : "Rellenar Celya en esta pestaña"}
+                      <span className="btn-financiera-title">
+                        {celyaBusy ? "Celya · Llenando..." : "Celya"}
+                      </span>
+                      <span className="btn-financiera-desc">
+                        Selecciona tipo de doc, consulta cédula tras recarga y llena campos vacíos.
+                      </span>
                     </button>
                     <button
-                      className="btn btn-secondary"
-                      style={{ width: "100%" }}
+                      type="button"
+                      className="btn-financiera btn-sumas"
                       disabled={celyaBusy || sumasBusy}
                       onClick={handleSumasAutofill}
                     >
-                      {sumasBusy ? "Llenando Sumas Pay..." : "Rellenar Sumas Pay (paso actual)"}
+                      <span className="btn-financiera-title">
+                        {sumasBusy ? "Sumas Pay · Llenando..." : "Sumas Pay"}
+                      </span>
+                      <span className="btn-financiera-desc">
+                        Completa los campos del paso visible en pantalla sin tocar el captcha.
+                      </span>
                     </button>
                   </div>
                   {celyaError && (
